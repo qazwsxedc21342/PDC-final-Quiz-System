@@ -1,0 +1,26 @@
+process.env.TEACHER_KEY = "t";
+const assert = require("assert"), api = require("./api/quiz");
+const call = body => new Promise(done => api({ method: "POST", body, headers: {} }, { status(c) { return { json: j => done({ c, ...j }) }; } }));
+(async () => {
+  const q = { question: "Q", options: ["a", "b", "c", "d"], answer: "B" };
+  assert.equal((await call({ action: "setup", key: "x", minutes: 5, questions: [q] })).c, 400);
+  await call({ action: "setup", key: "t", minutes: 5, questions: [q] });
+  const r = await call({ action: "register", name: "A", roll: "R1" });
+  assert.equal((await call({ action: "register", name: "B", roll: "r1" })).c, 400);
+  const answers = { 0: r.questions[0].options.indexOf("b") };
+  const end = await call({ action: "sync", roll: "R1", token: r.token, answers, submit: true });
+  assert.deepEqual([end.status, end.correct], ["Submitted", 1]);
+  const s = await call({ action: "register", name: "B", roll: "R2" });
+  let v; for (let i = 0; i < 3; i++) v = await call({ action: "sync", roll: "R2", token: s.token, violation: true });
+  assert.equal(v.status, "Auto-Submit");
+  assert.equal((await call({ action: "extend", key: "t", seconds: 120 })).durationMinutes, 7);
+  assert.equal((await call({ action: "extend", key: "t", mode: "set", minutes: 10 })).durationMinutes, 10);
+  assert.equal((await call({ action: "rejoin_request", name: "B", roll: "R2" })).pending, true);
+  assert.equal((await call({ action: "list", key: "t" })).rows.find(x => x.roll === "R2").rejoinRequested, true);
+  await call({ action: "rejoin_decide", key: "t", roll: "R2", accept: true });
+  const rp = await call({ action: "rejoin_poll", name: "B", roll: "R2" });
+  assert.equal(rp.approved, true);
+  assert.equal(rp.status, "In progress");
+  assert.equal((await call({ action: "list", key: "t" })).rows.length, 2);
+  console.log("web tests passed");
+})();

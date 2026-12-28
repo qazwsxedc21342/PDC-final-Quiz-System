@@ -1,0 +1,150 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CSC-334 Quiz</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--a:#3140C9;--bg:#F4F6FB;--t:#141A2B;--m:#5A6478;--s:#EEF1F8;--l:#D9DEEA;--w:#B45309;--ok-bg:#E6F6EC;--ok-fg:#15803D;--ok-bd:#16A34A;--bad-bg:#FEF2F2;--bad-fg:#B91C1C;--bad-bd:#DC2626}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--t)}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 24px;background:#fff;border-bottom:1px solid var(--l);position:sticky;top:0;z-index:10}
+main{max-width:1000px;margin:20px auto;padding:0 16px}.card{background:#fff;border:1px solid var(--l);border-radius:16px;padding:22px;margin-bottom:16px}
+input{width:100%;padding:11px 12px;margin:4px 0 12px;border:1px solid var(--l);border-radius:9px;background:var(--s);font:inherit;min-height:44px}
+button,.link{padding:10px 16px;border:0;border-radius:9px;background:var(--a);color:#fff;font:600 14px inherit;cursor:pointer;text-decoration:none;min-height:42px;display:inline-flex;align-items:center;justify-content:center}
+.quiet{background:var(--s);color:var(--t)}.opt{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;margin:8px 0;padding:12px 14px;min-height:46px;white-space:normal;line-height:1.4}
+.on{background:var(--a);color:#fff}.done{background:#E3E7FF;color:var(--a)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.meta{justify-content:space-between;background:var(--s);padding:10px 14px;border-radius:10px;margin-bottom:14px}
+.nav-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:6px;width:100%;margin-top:10px}
+.nav-actions{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:14px}
+.badge{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.b-ok{background:var(--ok-bg);color:var(--ok-fg)}.b-bad{background:var(--bad-bg);color:var(--bad-fg)}.b-skip{background:var(--s);color:var(--m)}
+.rev-opt{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--l);background:var(--s);margin:6px 0;flex-wrap:wrap}
+.rev-opt.ok{background:var(--ok-bg);color:var(--ok-fg);border:2px solid var(--ok-bd);font-weight:600}
+.rev-opt.bad{background:var(--bad-bg);color:var(--bad-fg);border:2px solid var(--bad-bd);font-weight:600}
+.summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:14px 0}
+.stat{background:var(--s);padding:10px 12px;border-radius:10px}.stat small{display:block;color:var(--m);font-size:12px}.stat b{font-size:16px}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px;border-bottom:1px solid var(--l);white-space:nowrap}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}#msg{color:var(--w);font-weight:600;min-height:22px}[hidden]{display:none!important}
+@media (max-width:640px){
+  header{padding:12px 14px}main{margin:12px auto;padding:0 10px}.card{padding:15px;border-radius:12px}
+  h2{font-size:18px;margin-top:6px}.nav-actions button{flex:1 1 45%}.row button:not([data-j]){flex:1 1 auto}
+}
+</style></head><body>
+<header><b>CSC-334 Quiz</b><div class="row" id="bar"><a class="link quiet" href="#student">Student</a><a class="link quiet" id="tlink" href="#teacher">Teacher</a></div></header>
+<main><p id="msg" role="status"></p><div id="app"></div></main>
+<script>
+const $=id=>document.getElementById(id), app=$("app");
+const esc=v=>String(v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const say=t=>$("msg").textContent=t||"";
+async function api(body){const r=await fetch("/api/quiz",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Object.assign(Error(j.error),j);return j}
+let S=null, timer=null, rejoinTimer=null;
+
+function startQuizState(name,roll,r){
+  clearInterval(rejoinTimer);rejoinTimer=null;
+  S={name,roll,token:r.token,q:r.questions,limit:r.limit,a:{...(r.answers||{})},i:0,v:r.violations||0,end:Date.now()+r.remaining*1000,last:0,queue:Promise.resolve()};
+  draw();let n=0;clearInterval(timer);
+  timer=setInterval(()=>{if(!S)return;const left=Math.max(0,Math.ceil((S.end-Date.now())/1000));
+    if($("clock"))$("clock").textContent=`${Math.floor(left/60)}:${String(left%60).padStart(2,"0")}`;
+    if(!left)send({submit:true});else if(++n%5==0)send()},1000);
+}
+function student(){
+  clearInterval(rejoinTimer);rejoinTimer=null;
+  app.innerHTML=`<div class="card"><h2>Candidate registration</h2><label>Full name<input id="name"></label><label>Roll number<input id="roll"></label>
+  <p>The quiz opens full screen. Leaving the window, copying or pasting counts as a violation.</p>
+  <div class="row"><button id="go">Start quiz</button><button class="quiet" id="rejoin">Request Rejoin</button></div></div>`;
+  $("go").onclick=async()=>{
+    const name=$("name").value, roll=$("roll").value;
+    document.documentElement.requestFullscreen?.().catch(()=>{});
+    try{const r=await api({action:"register",name,roll});say();startQuizState(name,roll,r)}
+    catch(e){say(e.rejoinEligible?`${e.message}. Click 'Request Rejoin' to ask the teacher.`:e.message)}
+  };
+  $("rejoin").onclick=async()=>{
+    const name=$("name").value, roll=$("roll").value;
+    try{
+      await api({action:"rejoin_request",name,roll});
+      say("Waiting for teacher to accept your rejoin request…");
+      $("go").disabled=true;$("rejoin").disabled=true;
+      clearInterval(rejoinTimer);
+      rejoinTimer=setInterval(async()=>{
+        try{
+          const p=await api({action:"rejoin_poll",name,roll});
+          if(p.approved){document.documentElement.requestFullscreen?.().catch(()=>{});say();startQuizState(name,roll,p)}
+          else if(p.rejected){clearInterval(rejoinTimer);$("go").disabled=false;$("rejoin").disabled=false;say(p.error)}
+        }catch(e){clearInterval(rejoinTimer);$("go").disabled=false;$("rejoin").disabled=false;say(e.message)}
+      },2000);
+    }catch(e){say(e.message)}
+  };
+}
+function draw(){
+  const q=S.q[S.i];
+  app.innerHTML=`<div class="card"><div class="row meta"><b id="clock"></b><span>Violations ${S.v}/${S.limit}</span><span>${Object.keys(S.a).length}/${S.q.length} answered</span></div>
+  <h2>${S.i+1}. ${esc(q.question)}</h2>${q.options.map((o,n)=>`<button class="opt ${S.a[S.i]===n?"on":"quiet"}" data-o="${n}"><span><b>${String.fromCharCode(65+n)}.</b> ${esc(o)}</span></button>`).join("")}
+  <div class="nav-actions"><button class="quiet" id="prev" ${S.i===0?"disabled":""}>← Previous</button>${S.i<S.q.length-1?`<button id="nextq">Save & Next →</button>`:""}<button id="sub">Submit quiz</button></div>
+  <div class="nav-grid">${S.q.map((_,n)=>`<button class="${n==S.i?"on":n in S.a?"done":"quiet"}" data-j="${n}">${n+1}</button>`).join("")}</div></div>`;
+  app.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{S.a[S.i]=+b.dataset.o;draw();send()});
+  app.querySelectorAll("[data-j]").forEach(b=>b.onclick=()=>{S.i=+b.dataset.j;draw()});
+  if($("prev"))$("prev").onclick=()=>{if(S.i>0){S.i--;draw()}};
+  if($("nextq"))$("nextq").onclick=()=>{if(S.i<S.q.length-1){S.i++;draw()}};
+  $("sub").onclick=()=>{if($("sub").dataset.sure)send({submit:true});else{$("sub").dataset.sure=1;$("sub").textContent="Press again to submit"}};
+}
+function renderReview(review){
+  if(!review||!review.length)return "";
+  return `<div class="card"><h3>Answer Review (${review.length} questions)</h3>`+review.map((item,idx)=>{
+    const sel=item.selected, corr=item.correct, ok=sel===corr, skip=sel===null||sel===undefined;
+    const badge=ok?`<span class="badge b-ok">Correct</span>`:skip?`<span class="badge b-skip">Not Answered</span>`:`<span class="badge b-bad">Wrong</span>`;
+    const opts=item.options.map((opt,oi)=>{
+      const isC=oi===corr, isS=oi===sel, cls=isC?"ok":isS?"bad":"";
+      const tag=isS&&isC?"Your choice ✓":isS?"Your choice ✗":isC?"Correct answer ✓":"";
+      return `<div class="rev-opt ${cls}"><span><b>${String.fromCharCode(65+oi)}.</b> ${esc(opt)}</span>${tag?`<small><b>${tag}</b></small>`:""}</div>`;
+    }).join("");
+    return `<div style="padding:12px 0;border-top:1px solid var(--l)"><div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Q${idx+1}. ${esc(item.question)}</b>${badge}</div>${opts}</div>`;
+  }).join("")+`</div>`;
+}
+function send(extra={}){
+  const s=S;if(!s)return;
+  s.queue=s.queue.then(async()=>{if(S!==s)return;
+    try{const r=await api({action:"sync",roll:s.roll,token:s.token,answers:s.a,...extra});
+      s.v=r.violations;s.end=Date.now()+r.remaining*1000;
+      if(r.done){S=null;clearInterval(timer);if(document.fullscreenElement)document.exitFullscreen();say();
+        app.innerHTML=`<div class="card"><h2>Quiz submitted</h2><div class="summary-grid"><div class="stat"><small>Candidate</small><b>${esc(s.name)} (${esc(s.roll)})</b></div><div class="stat"><small>Score</small><b>${r.correct} / ${r.total}</b></div><div class="stat"><small>Answered</small><b>${r.answered} / ${r.total}</b></div><div class="stat"><small>Status</small><b>${esc(r.status)}</b></div></div><button id="next">Reset for next candidate</button></div>${renderReview(r.review)}`;
+        $("next").onclick=student;}
+    }catch(e){say("Not saved, retrying: "+e.message);if(extra.submit||extra.violation)setTimeout(()=>send(extra),2000)}
+  });
+}
+function violate(kind){if(!S||Date.now()-S.last<1200)return;S.last=Date.now();S.v++;say(`Warning: ${kind}. Violation ${S.v} of ${S.limit}.`);draw();send({violation:true})}
+addEventListener("blur",()=>violate("window lost focus"));
+document.addEventListener("visibilitychange",()=>document.hidden&&violate("tab switched"));
+document.addEventListener("fullscreenchange",()=>!document.fullscreenElement&&violate("full screen closed"));
+["copy","cut","paste","contextmenu"].forEach(t=>document.addEventListener(t,e=>{if(S){e.preventDefault();if(t!="contextmenu")violate(t+" blocked")}}));
+addEventListener("beforeunload",e=>{if(S)e.preventDefault()});
+
+function teacher(){
+  clearInterval(rejoinTimer);rejoinTimer=null;
+  app.innerHTML=`<div class="card"><h2>Teacher dashboard</h2><label>Teacher key<input id="key" type="password"></label><label>Duration in minutes<input id="min" type="number" value="15"></label>
+  <label>Question bank (.xlsx)<input id="file" type="file" accept=".xlsx"></label>
+  <div class="row"><button id="open">Open new exam</button><button class="quiet" id="watch">Watch live</button>
+  <button class="quiet" id="ext">+1 min</button><button class="quiet" id="addt">+ Add</button><button class="quiet" id="subt">- Sub</button><button class="quiet" id="sett">Set min</button>
+  <button class="quiet" id="xlsx">Export Excel</button><button class="quiet" id="csv">Export CSV</button></div></div>
+  <div id="rejoins"></div><div class="card scroll" id="table">No student connections yet</div>`;
+  let rows=[];const key=()=>$("key").value, run=f=>async()=>{try{say();await f()}catch(e){say(e.message)}};
+  const decide=async(roll,accept)=>{await api({action:"rejoin_decide",key:key(),roll,accept});say(`${accept?"Accepted":"Rejected"} rejoin for ${roll}`);await refresh()};
+  const refresh=async()=>{
+    rows=(await api({action:"list",key:key()})).rows;
+    const reqs=rows.filter(r=>r.rejoinRequested);
+    if($("rejoins"))$("rejoins").innerHTML=reqs.length?`<div class="card" style="border-color:var(--w);background:#FFFBEB"><b>Rejoin Requests (${reqs.length})</b>${reqs.map(r=>`<div class="row" style="justify-content:space-between;margin-top:8px"><span><b>${esc(r.name)}</b> (${esc(r.roll)}) · ${esc(r.status)}</span><div class="row"><button data-acc="${esc(r.roll)}">Accept Rejoin</button><button class="quiet" data-rej="${esc(r.roll)}">Reject</button></div></div>`).join("")}</div>`:"";
+    app.querySelectorAll("[data-acc]").forEach(b=>b.onclick=run(()=>decide(b.dataset.acc,true)));
+    app.querySelectorAll("[data-rej]").forEach(b=>b.onclick=run(()=>decide(b.dataset.rej,false)));
+    if($("table"))$("table").innerHTML=`<table><tr>${["Roll","Name","IP","Answered","Violations","Status","Score"].map(h=>`<th>${h}</th>`).join("")}</tr>${rows.map(r=>`<tr>${[r.roll,r.name,r.ip,r.answered+"/"+r.total,r.violations,r.status,r.correct??""].map(v=>`<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</table>`;
+  };
+  $("open").onclick=run(async()=>{const f=$("file").files[0];if(!f)throw Error("Choose an .xlsx file");
+    const wb=XLSX.read(await f.arrayBuffer());const data=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:""});
+    const questions=data.map(r=>({question:r.Question,options:[r.OptionA,r.OptionB,r.OptionC,r.OptionD],answer:r.Answer}));
+    const r=await api({action:"setup",key:key(),minutes:$("min").value,questions});say(`Exam open with ${r.count} questions`)});
+  $("watch").onclick=run(async()=>{await refresh();clearInterval(timer);timer=setInterval(()=>$("table")?refresh().catch(e=>say(e.message)):0,3000)});
+  $("ext").onclick=run(async()=>{const r=await api({action:"extend",key:key(),seconds:60});$("min").value=r.durationMinutes;say(`Quiz duration is now ${r.durationMinutes} min`)});
+  $("addt").onclick=run(async()=>{const m=Number($("min").value);const r=await api({action:"extend",key:key(),seconds:m*60});$("min").value=r.durationMinutes;say(`Added ${m} min (total ${r.durationMinutes} min)`)});
+  $("subt").onclick=run(async()=>{const m=Number($("min").value);const r=await api({action:"extend",key:key(),seconds:-m*60});$("min").value=r.durationMinutes;say(`Reduced ${m} min (total ${r.durationMinutes} min)`)});
+  $("sett").onclick=run(async()=>{const m=Number($("min").value);const r=await api({action:"extend",key:key(),mode:"set",minutes:m});$("min").value=r.durationMinutes;say(`Quiz duration set to ${r.durationMinutes} min`)});
+  const save=type=>run(async()=>{await refresh();const safe=rows.map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,/^[=+\-@]/.test(v)?"'"+v:v])));
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(safe),"Results");XLSX.writeFile(wb,"quiz_results."+type,{bookType:type})});
+  $("xlsx").onclick=save("xlsx");$("csv").onclick=save("csv");
+}
+function route(){if(S)return;clearInterval(timer);clearInterval(rejoinTimer);say();const isT=location.hash=="#teacher";if($("tlink"))$("tlink").hidden=!isT;(isT?teacher:student)()}
+addEventListener("hashchange",route);route();
+</script></body></html>
