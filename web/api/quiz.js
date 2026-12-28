@@ -50,7 +50,10 @@ function view(s, exam) {
 
 async function act(b, ip) {
   const exam = JSON.parse((await redis("GET", "exam")) || "null");
-  const teacher = () => need(process.env.TEACHER_KEY && b.key === process.env.TEACHER_KEY, "Wrong teacher key");
+  const teacher = () => {
+    need(process.env.TEACHER_KEY, "TEACHER_KEY is not set in Vercel Environment Variables (add it and Redeploy)");
+    need(String(b.key || "").trim() === process.env.TEACHER_KEY.trim(), "Wrong teacher key");
+  };
 
   if (b.action === "setup") {
     teacher();
