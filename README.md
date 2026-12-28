@@ -2,6 +2,18 @@
 
 Desktop teacher and candidate applications for a local LAN examination. CustomTkinter interface. The application preloads no data; a sample bank and sample result (test data) are in `samples/`.
 
+
+OUTPUT:
+<img width="1917" height="991" alt="Screenshot 2026-12-28 110223" src="https://github.com/user-attachments/assets/b6d2b73a-483d-4e68-b645-42e03281791f" />
+<img width="1917" height="987" alt="Screenshot 2026-12-28 110246" src="https://github.com/user-attachments/assets/5ceae8bb-9bf6-4e02-be92-bebe79993a3a" />
+<img width="1917" height="827" alt="Screenshot 2026-12-28 110257" src="https://github.com/user-attachments/assets/154c5cd7-8083-4891-b52d-23356a258bac" />
+
+Live:
+https://pdc-final-quiz-system-49or2jvur-qazwsxedc21342s-projects.vercel.app/
+https://pdc-final-quiz-system-web.vercel.app/#teacher
+
+Teacher_key:
+honey_live_a12@
 ## Requirements and setup
 
 Use Python 3.10 or newer with Tkinter. Select Tcl/Tk when installing Python on Windows. From the project folder, install the included dependencies without internet access.
@@ -79,5 +91,7 @@ The archive name uses `RollNo` because no roll number was provided. Rename the a
 Upload `samples/question_bank_sample.xlsx` to try it. Local logic test: `cd web && node test.js`.
 
 The web edition cannot block OS shortcuts and is not the offline TCP system in the specification. Its limit and negative marking are at the top of `web/api/quiz.js`.
+
+
 
 Second attempts stay blocked for the same question bank while history exists. To run a fresh exam with the same bank, close the teacher app and delete `data/results.sqlite3` (export first). After changing the violation limit, the test that expects 3 violations will need the same change.
